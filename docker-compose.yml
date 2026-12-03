@@ -1,0 +1,83 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: atmos-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: atmos
+      POSTGRES_PASSWORD: atmos_dev_password
+      POSTGRES_DB: atmos
+    ports:
+      - "5432:5432"
+    volumes:
+      - atmos_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atmos -d atmos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: atmos-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    profiles: ["fullstack"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    container_name: atmos-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      ALLOWED_ORIGINS: http://localhost:3000
+      TRUST_PROXY: 0
+      COOKIE_SECURE: "false"
+      JWT_ACCESS_SECRET: local-docker-fullstack-secret-key-change-in-production
+      IP_HASH_SALT: local-docker-ip-salt
+      DATABASE_URL: postgresql://atmos:atmos_dev_password@postgres:5432/atmos?schema=public
+      DIRECT_URL: postgresql://atmos:atmos_dev_password@postgres:5432/atmos?schema=public
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    profiles: ["fullstack"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        API_UPSTREAM_URL: http://api:4000
+    container_name: atmos-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_UPSTREAM_URL: http://api:4000
+    ports:
+      - "3000:3000"
+
+volumes:
+  atmos_postgres_data:

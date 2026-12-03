@@ -1,0 +1,42 @@
+{
+  "name": "atmos-weather-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Atmos production-oriented full-stack weather intelligence platform",
+  "license": "MIT",
+  "packageManager": "pnpm@10.6.5",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @atmos/api --filter @atmos/web dev",
+    "dev:api": "pnpm --filter @atmos/api dev",
+    "dev:web": "pnpm --filter @atmos/web dev",
+    "build:shared": "pnpm --filter @atmos/shared build",
+    "build:api": "pnpm --filter @atmos/api build",
+    "build:web": "pnpm --filter @atmos/web build",
+    "build": "pnpm build:shared && pnpm build:api && pnpm build:web",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm build:shared && pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:unit": "pnpm --filter @atmos/shared test && pnpm --filter @atmos/api test && pnpm --filter @atmos/web test",
+    "test:integration": "pnpm --filter @atmos/api test:e2e",
+    "test:e2e": "pnpm --filter @atmos/web test:e2e",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml}\" --ignore-path .prettierignore",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml}\" --ignore-path .prettierignore",
+    "db:generate": "pnpm --filter @atmos/api db:generate",
+    "db:migrate": "pnpm --filter @atmos/api db:migrate",
+    "db:deploy": "pnpm --filter @atmos/api db:deploy",
+    "db:seed": "pnpm --filter @atmos/api db:seed",
+    "infra:up": "docker compose up -d postgres redis",
+    "infra:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "eslint": "^9.24.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.29.1"
+  }
+}

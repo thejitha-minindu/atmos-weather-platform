@@ -95,15 +95,15 @@ The major API version is part of the URL: `/api/v1`.
 
 ## 2. Authentication Model
 
-Atmos uses short-lived JWT access tokens for API authorization and a longer-lived refresh token for renewing access.
+Atmos uses short-lived JWT access tokens for API authorization and a longer-lived opaque refresh token for renewing access.
 
-- The access token is returned in the registration, login, and refresh response.
+- The access token (15-minute TTL) is returned in the registration, login, and refresh response.
 - The frontend keeps the access token in memory and sends it as `Authorization: Bearer <accessToken>`.
-- The access token should not be stored in `localStorage`.
-- The refresh token is stored only in a `Secure`, `HttpOnly` cookie set by the backend.
-- Refresh and logout requests include cookies using `credentials: "include"`.
-- Production CORS must use an explicit frontend origin and allow credentials; it must not use `*` with credentials.
-- Refresh-token rotation and revocation details will be finalized with the Week 5 authentication threat model.
+- The access token must never be stored in `localStorage` or `sessionStorage`.
+- The refresh token (`<sessionId>.<secret>`) is stored only in a host-only `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth` cookie set by the backend (omitting `Domain` so Next.js `/api/v1/*` rewrites store it as a first-party cookie on the web origin).
+- Refresh and logout requests include cookies using `credentials: "include"` and are validated against `ALLOWED_ORIGINS` (`Origin` header check) to mitigate CSRF.
+- Production CORS uses an explicit frontend origin allowlist with credentials enabled; `*` with credentials is never permitted.
+- Refresh tokens rotate per session family (`familyId`) with reuse detection and a 10-second multi-tab grace window (see [ADR-004](adr/ADR-004-jwt-memory-and-httponly-refresh-rotation.md)).
 
 For endpoints marked **Optional authentication**, the request succeeds without a token. If a token is supplied, it must be valid; an invalid supplied token returns `401`.
 
@@ -386,6 +386,7 @@ interface CurrentWeather {
   windSpeed: number;
   windDirection: number;
   windGust: number;
+  uvIndex: number | null;
   condition: WeatherCondition;
   isDay: boolean;
 }
@@ -448,6 +449,7 @@ interface DailyWeather {
       "windSpeed": 14.2,
       "windDirection": 220,
       "windGust": 25.6,
+      "uvIndex": 6.4,
       "condition": {
         "code": 2,
         "key": "partly-cloudy",

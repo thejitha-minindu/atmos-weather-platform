@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: atmos-api
+    runtime: node
+    plan: free
+    region: singapore
+    healthCheckPath: /api/v1/health
+    buildCommand: >-
+      corepack enable &&
+      corepack prepare pnpm@10.6.5 --activate &&
+      pnpm install --frozen-lockfile &&
+      pnpm --filter @atmos/shared build &&
+      pnpm --filter @atmos/api db:generate &&
+      pnpm --filter @atmos/api build
+    startCommand: pnpm --filter @atmos/api start:prod
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: LOG_LEVEL
+        value: info
+      - key: TRUST_PROXY
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: IP_HASH_SALT
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false

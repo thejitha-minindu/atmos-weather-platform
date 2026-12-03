@@ -130,11 +130,11 @@ All weather-related requests pass through the Atmos backend.
 
 ### Development and DevOps
 
-* Git
-* GitHub
-* Docker
-* Docker Compose
-* GitHub Actions
+* Node.js 22 LTS + plain `pnpm` workspaces (no Turborepo)
+* Git & GitHub
+* Docker & Docker Compose (local dev & full-stack verification)
+* GitHub Actions (CI/CD)
+* Managed `$0/month` PaaS Production Stack: Vercel Hobby (Next.js), Render Free (NestJS), Neon Free (PostgreSQL), Upstash Free (TLS Redis)
 
 ---
 
@@ -225,13 +225,19 @@ The backend handles:
 HTTP Request
      │
      ▼
-Rate Limiting
+Correlation ID & Structured Logger (x-request-id)
      │
      ▼
-Authentication / Authorization
+Helmet Security Headers & CORS
      │
      ▼
-Input Validation
+Authentication / Optional JWT Extraction
+     │
+     ▼
+Tiered Redis Rate Limiting (User ID or Client IP + Auth Brute-Force)
+     │
+     ▼
+Input Validation (400 Syntax / Unknown Params vs 422 Semantic)
      │
      ▼
 Controller
@@ -239,14 +245,14 @@ Controller
      ▼
 Service
      │
-     ├──── Database
+     ├──── PostgreSQL (Prisma)
      │
-     ├──── Redis
+     ├──── Redis (Two-Tier Cache / Rate Limits)
      │
-     └──── External Provider
+     └──── External Provider (Open-Meteo Adapter)
      │
      ▼
-Response Mapping
+Response Envelope / RFC 7807 Problem Details Filter
      │
      ▼
 HTTP Response
@@ -254,59 +260,41 @@ HTTP Response
 
 Not every request requires every step.
 
-For example, public weather requests do not require authentication, while requests for user favorites do.
+Running `OptionalJwtAuthGuard` before `RateLimitGuard` allows public endpoints like `/api/v1/weather` to remain accessible to guests while accurately granting authenticated users their higher per-user quota (`100 req/min` vs `30 req/min` per IP).
 
 ---
 
 ## 7. Backend Module Structure
 
-The backend will follow NestJS's modular architecture.
-
-The planned structure is:
+The backend follows NestJS's modular architecture:
 
 ```text
 apps/api/src/
-
-├── auth/
-│   ├── auth.controller.ts
-│   ├── auth.service.ts
-│   ├── auth.module.ts
-│   └── dto/
-│
-├── users/
-│
-├── weather/
-│   ├── weather.controller.ts
-│   ├── weather.service.ts
-│   ├── weather.module.ts
-│   ├── dto/
-│   ├── interfaces/
-│   └── providers/
-│       └── open-meteo.provider.ts
-│
-├── geocoding/
-│
-├── favorites/
-│
-├── history/
-│
-├── preferences/
-│
-├── cache/
-│
-├── health/
-│
+├── config/                    # Zod-validated environment configuration
 ├── common/
 │   ├── decorators/
-│   ├── filters/
-│   ├── guards/
-│   ├── interceptors/
-│   └── pipes/
-│
+│   ├── filters/               # Global RFC 7807 ProblemDetailsExceptionFilter
+│   ├── guards/                # JwtAuthGuard, OptionalJwtAuthGuard, RateLimitGuard
+│   ├── interceptors/          # Request logging & metrics
+│   ├── middleware/            # x-request-id correlation
+│   └── pipes/                 # Global ValidationPipe (400 vs 422)
+├── database/                  # PrismaService (lazy connect + readiness probe)
+├── cache/                     # Redis two-tier envelope, single-flight coalescer
+├── providers/
+│   └── open-meteo/            # HTTP client, Zod upstream schemas, WMO mapper
+├── locations/                 # GET /api/v1/locations/search + GeocodingProvider
+├── weather/                   # GET /api/v1/weather + WeatherProvider + unit math
+├── auth/                      # Register, login, refresh rotation, logout
+├── users/                     # GET /api/v1/users/me
+├── favorites/                 # GET, POST, DELETE /api/v1/favorites
+├── history/                   # GET, POST, DELETE /api/v1/history (cursor)
+├── preferences/               # GET, PATCH /api/v1/preferences
+├── observability/             # Prometheus/JSON metrics & latency histograms
+├── health/                    # GET /api/v1/health & /api/v1/health/ready
 └── main.ts
 ```
 
-Each module should own a specific area of application functionality.
+Each module owns a specific bounded capability, while `packages/shared` holds pure TypeScript domain types, WMO condition maps, error codes, and deterministic unit conversion math without any NestJS/Prisma/React runtime dependencies.
 
 ---
 
@@ -496,60 +484,60 @@ The objective is to avoid unnecessary calls to the external provider.
 
 ## 12. Caching Architecture
 
-Redis is used as the primary server-side cache.
+Redis is used as the primary server-side cache (local `redis:7-alpine` in development; Upstash serverless TLS `rediss://` in production).
 
-Weather information is suitable for caching because many users may request weather information for the same location while the underlying forecast data changes relatively infrequently.
+### Canonical Weather Cache Strategy
 
-### Weather Cache Key
-
-The planned format is:
+Because `GET /api/v1/weather` returns a single aggregate dashboard response supporting `units` (`metric` | `imperial`) and `forecastDays` (`1–16`), caching every parameter permutation would fragment hit rates. Instead, Atmos caches a **canonical 16-day metric payload** per normalized coordinate and timezone, then performs deterministic `forecastDays` slicing and `metric -> imperial` unit conversion in `WeatherService`:
 
 ```text
-weather:{latitude}:{longitude}
+weather:v1:{latitude4}:{longitude4}:{timezone}
 ```
 
 Example:
 
 ```text
-weather:6.9271:79.8612
+weather:v1:6.9271:79.8612:auto
 ```
 
-Coordinates will be normalized before generating cache keys.
-
-This prevents nearly identical coordinates from unnecessarily producing separate cache entries.
+Coordinates are rounded to 4 decimal places (~11 m precision) before generating cache keys. Both metric/imperial callers and 7-day/16-day callers share the exact same Redis entry.
 
 ### Geocoding Cache Key
 
-The planned format is:
-
 ```text
-geocode:{normalized-query}
+geocode:v1:{language}:{countryCodeOrALL}:{normalizedQuery}
 ```
 
 Example:
 
 ```text
-geocode:colombo
+geocode:v1:en:LK:colombo
 ```
 
-Search strings should be normalized before cache lookup.
+The provider fetches up to 10 normalized locations for the key, and `LocationsService` slices `limit` (`1–10`) in memory.
 
 ---
 
-## 13. Initial Cache TTL Strategy
+## 13. Two-Tier Cache TTL & Stampede Prevention
 
-The initial cache policy is:
+Each Redis value is stored in a JSON envelope separating logical freshness from physical Redis eviction so stale-on-error fallback works reliably when Open-Meteo is unavailable:
 
-| Data              |   Initial TTL |
-| ----------------- | ------------: |
-| Current weather   |    10 minutes |
-| Hourly forecast   | 10–15 minutes |
-| Daily forecast    |    30 minutes |
-| Geocoding results |      24 hours |
+```typescript
+interface CacheEnvelope<T> {
+  cachedAt: string;   // ISO 8601 UTC
+  freshUntil: number; // Epoch ms
+  payload: T;
+}
+```
 
-These values are application-level architectural decisions and may be changed after performance testing.
+| Data | Logical Fresh TTL | Physical Redis TTL (Stale Window) |
+| --- | ---: | ---: |
+| Canonical 16-day weather | 10 minutes | 60 minutes |
+| Geocoding results (up to 10) | 24 hours | 48 hours |
 
-The application should measure cache behavior rather than assuming the initial TTL values are optimal.
+* **Single-flight request coalescing:** Concurrent cache misses for the same key inside the API process share a single in-flight Open-Meteo request (`Map<string, Promise<T>>`), preventing cache stampedes.
+* **Stale-on-error fallback:** If `Date.now() >= freshUntil` and Open-Meteo errors (`502`) or times out (`504`, 4 s timeout), the service returns the stale `payload` within the physical TTL window and emits a structured warning log (`X-Cache: STALE` in non-production).
+* **Redis fail-open policy:** Transient Redis socket/command failures are logged and fall back directly to the external provider rather than returning `500` on public endpoints.
 
 ---
 
@@ -648,19 +636,21 @@ Redis must not be treated as the source of truth for persistent user information
 
 ## 17. Planned Database Relationships
 
-The initial conceptual model is:
+The relational model consists of 5 core tables (detailed in [database-schema.md](database-schema.md)):
 
 ```text
 User
  │
- ├──────────< FavoriteLocation
+ ├──────────< RefreshSession     (rotating refresh-token families)
  │
- ├──────────< SearchHistory
+ ├──────────< FavoriteLocation   (unique per user + Decimal(8,4)/Decimal(9,4) coords, max 20)
  │
- └─────────── UserPreference
+ ├──────────< SearchHistory      (cursor-paginated via (searchedAt DESC, id DESC))
+ │
+ └─────────── UserPreference     (1:1, atomically created on registration)
 ```
 
-The exact database schema will be defined separately before implementing Prisma migrations.
+In production on Neon Free, Prisma uses `DATABASE_URL` (pooled PgBouncer endpoint with `?pgbouncer=true&connect_timeout=15`) for runtime traffic and `DIRECT_URL` (`directUrl`) for schema migrations.
 
 ---
 
@@ -1101,37 +1091,46 @@ The exact deployment process will depend on the selected hosting platform.
 
 ## 31. Repository Architecture
 
-The planned repository structure is:
+The repository uses plain `pnpm` workspaces on Node 22 LTS (no Turborepo):
 
 ```text
 atmos-weather-platform/
-
 ├── apps/
-│   ├── web/
-│   └── api/
-│
+│   ├── web/                    # Next.js App Router + /api/v1/* rewrite proxy
+│   └── api/                    # NestJS REST API + Prisma + Redis
 ├── packages/
-│   └── shared/
-│
+│   └── shared/                 # Pure TS types, WMO map, error codes, unit math
 ├── docs/
 │   ├── architecture.md
+│   ├── api-contract.md
+│   ├── database-schema.md
 │   ├── features.md
 │   └── adr/
-│
 ├── infrastructure/
-│
+│   ├── docker/                 # Multi-stage api.Dockerfile & web.Dockerfile
+│   └── benchmarks/             # Load & cache benchmark scripts
 ├── .github/
-│   └── workflows/
-│
+│   └── workflows/              # ci.yml & cd.yml
 ├── docker-compose.yml
+├── render.yaml
+├── pnpm-workspace.yaml
+├── tsconfig.base.json
+├── .nvmrc
+├── .env.example
 ├── README.md
 ├── .gitignore
 └── LICENSE
 ```
 
-The exact structure may evolve as implementation requirements become clearer.
+### Same-Origin Proxy & Managed Free-Tier Production Safeguards
 
-Major structural changes should be documented when they represent meaningful architectural decisions.
+Browser requests hit Next.js at `/api/v1/*`, which proxies via Next.js `rewrites()` to the standalone NestJS origin (`API_UPSTREAM_URL`). This keeps the backend completely decoupled while allowing `HttpOnly; SameSite=Lax; Path=/api/v1/auth` host-only cookies to function as first-party cookies on Vercel + Render.
+
+To operate reliably on the `$0/month` managed stack (**Vercel Hobby + Render Free + Neon Free + Upstash Free**):
+
+* **Render Free:** Lazy/non-blocking DB & Redis connections so HTTP binds `PORT` fast; Render health probe targets `/api/v1/health` only; frontend displays a cold-start indicator if initial API latency exceeds `3s` with 1 automatic wake-up retry on `502`/`504`.
+* **Neon Free:** Public routes (`/health`, `/locations/search`, `/weather`) never touch PostgreSQL, allowing Neon to scale to zero and preserve compute hours; Prisma configures both pooled `DATABASE_URL` and `DIRECT_URL`.
+* **Upstash Free:** `ioredis` supports `rediss://` TLS with idle-socket reconnect (`enableReadyCheck: false`, `maxRetriesPerRequest: 2`); rate limiting executes in a single atomic Lua command per request to preserve the monthly command budget.
 
 ---
 
