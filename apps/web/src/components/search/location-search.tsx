@@ -3,6 +3,11 @@
 import { Clock, Loader2, LocateFixed, MapPin, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { HistoryEntry, Location } from '@atmos/shared';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocationSearch } from '@/features/weather/queries';
 import { cn } from '@/lib/utils';
 
@@ -89,10 +94,10 @@ export function LocationSearch({
   };
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-md">
+    <div ref={containerRef} className="relative w-full max-w-lg">
       <div className="relative flex items-center">
-        <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400" />
-        <input
+        <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
+        <Input
           type="search"
           role="combobox"
           aria-expanded={open}
@@ -122,65 +127,73 @@ export function LocationSearch({
               setOpen(false);
             }
           }}
-          className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pr-16 pl-10 text-sm text-slate-900 shadow-xs outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          className="h-9 bg-background pr-18 pl-9"
         />
 
-        <div className="absolute right-2 flex items-center gap-1">
+        <div className="absolute right-1 flex items-center gap-0.5">
           {inputValue && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={() => {
                 setInputValue('');
                 setDebouncedQuery('');
               }}
               aria-label="Clear search"
-              className="rounded-lg p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              className="size-7 text-muted-foreground hover:text-foreground"
             >
-              <X className="h-4 w-4" />
-            </button>
+              <X className="size-3.5" />
+            </Button>
           )}
-          <button
-            type="button"
-            onClick={handleGeolocate}
-            disabled={geoLoading}
-            title="Use current location"
-            aria-label="Use current device location"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-sky-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-sky-400"
-          >
-            {geoLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <LocateFixed className="h-4 w-4" />
-            )}
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={handleGeolocate}
+                disabled={geoLoading}
+                aria-label="Use current device location"
+                className="size-7 text-muted-foreground hover:text-primary"
+              >
+                {geoLoading ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <LocateFixed className="size-3.5" />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Use current location</TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
-      {geoError && <p className="mt-1 text-xs text-rose-500">{geoError}</p>}
+      {geoError && <p className="mt-1 text-xs text-destructive">{geoError}</p>}
 
       {open && (debouncedQuery.length >= 2 || showingHistory) && (
         <div
           id={listboxId}
           role="listbox"
-          className="absolute right-0 left-0 z-30 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+          className="absolute right-0 left-0 z-40 mt-2 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95 duration-150"
         >
           {debouncedQuery.length >= 2 ? (
-            <>
+            <div className="p-1">
               {searchQuery.isLoading && (
-                <div className="flex items-center gap-2 px-4 py-3 text-sm text-slate-500">
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" />
                   Searching locations...
                 </div>
               )}
 
               {searchQuery.isError && (
-                <div className="px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+                <div className="px-3 py-2.5 text-sm text-destructive">
                   {searchQuery.error.message}
                 </div>
               )}
 
               {!searchQuery.isLoading && !searchQuery.isError && results.length === 0 && (
-                <div className="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
+                <div className="px-3 py-2.5 text-sm text-muted-foreground">
                   No locations matched &ldquo;{debouncedQuery}&rdquo;.
                 </div>
               )}
@@ -193,76 +206,79 @@ export function LocationSearch({
                   aria-selected={activeIndex === idx}
                   onClick={() => handleSelect(loc)}
                   className={cn(
-                    'flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition-colors',
+                    'flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors',
                     activeIndex === idx
-                      ? 'bg-sky-50 dark:bg-sky-950/60'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/70',
+                      ? 'bg-accent text-accent-foreground'
+                      : 'hover:bg-accent/70 hover:text-accent-foreground',
                   )}
                 >
-                  <span className="flex items-center gap-2.5">
-                    <MapPin className="h-4 w-4 shrink-0 text-sky-500" />
-                    <span>
-                      <span className="font-medium text-slate-900 dark:text-white">{loc.name}</span>
-                      <span className="ml-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <MapPin className="size-4 shrink-0 text-primary" />
+                    <span className="truncate">
+                      <span className="font-medium text-foreground">{loc.name}</span>
+                      <span className="ml-1.5 text-xs text-muted-foreground">
                         {[loc.admin1, loc.country].filter(Boolean).join(', ')}
                       </span>
                     </span>
                   </span>
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  <Badge variant="secondary" className="ml-2 text-[11px] font-medium">
                     {loc.countryCode}
-                  </span>
+                  </Badge>
                 </button>
               ))}
-            </>
+            </div>
           ) : (
             <div>
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2 dark:border-slate-800">
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Recent searches
-                </span>
-                <button
+              <div className="flex items-center justify-between px-3 py-2">
+                <span className="text-xs font-medium text-muted-foreground">Recent searches</span>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={onClearHistory}
-                  className="text-xs font-medium text-rose-600 hover:underline dark:text-rose-400"
+                  className="h-6 px-2 text-xs text-destructive hover:text-destructive"
                 >
                   Clear all
-                </button>
+                </Button>
               </div>
-              {history.map((entry, idx) => (
-                <div
-                  key={entry.id}
-                  className={cn(
-                    'flex items-center justify-between px-4 py-2 text-sm',
-                    activeIndex === idx
-                      ? 'bg-sky-50 dark:bg-sky-950/60'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/70',
-                  )}
-                >
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={activeIndex === idx}
-                    onClick={() => handleSelect(entry.location)}
-                    className="flex flex-1 items-center gap-2.5 text-left"
+              <Separator />
+              <div className="p-1">
+                {history.map((entry, idx) => (
+                  <div
+                    key={entry.id}
+                    className={cn(
+                      'flex items-center justify-between rounded-lg px-3 py-1.5 text-sm transition-colors',
+                      activeIndex === idx ? 'bg-accent' : 'hover:bg-accent/70',
+                    )}
                   >
-                    <Clock className="h-3.5 w-3.5 text-slate-400" />
-                    <span className="font-medium text-slate-900 dark:text-white">
-                      {entry.location.name}
-                    </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
-                      {entry.location.country}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${entry.location.name} from history`}
-                    onClick={() => onDeleteHistoryEntry(entry.id)}
-                    className="rounded p-1 text-slate-400 hover:text-rose-500"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={activeIndex === idx}
+                      onClick={() => handleSelect(entry.location)}
+                      className="flex flex-1 cursor-pointer items-center gap-2.5 text-left min-w-0"
+                    >
+                      <Clock className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="truncate font-medium text-foreground">
+                        {entry.location.name}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {entry.location.country}
+                      </span>
+                    </button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove ${entry.location.name} from history`}
+                      onClick={() => onDeleteHistoryEntry(entry.id)}
+                      className="size-7 text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

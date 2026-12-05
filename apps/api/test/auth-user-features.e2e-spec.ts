@@ -32,8 +32,10 @@ describe('Auth, Favorites, History & Preferences (PostgreSQL integration)', () =
   let app: INestApplication;
   let prisma: PrismaService;
   let dbAvailable = false;
+  let previousRateLimitEnabled: string | undefined;
 
   beforeAll(async () => {
+    previousRateLimitEnabled = process.env.RATE_LIMIT_ENABLED;
     process.env.RATE_LIMIT_ENABLED = 'false';
 
     const moduleRef = await Test.createTestingModule({
@@ -61,6 +63,11 @@ describe('Auth, Favorites, History & Preferences (PostgreSQL integration)', () =
       });
     }
     await app.close();
+    if (previousRateLimitEnabled === undefined) {
+      delete process.env.RATE_LIMIT_ENABLED;
+    } else {
+      process.env.RATE_LIMIT_ENABLED = previousRateLimitEnabled;
+    }
   });
 
   it('completes register -> refresh rotation -> favorites -> cursor history -> preferences -> logout', async () => {

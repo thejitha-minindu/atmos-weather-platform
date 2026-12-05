@@ -42,7 +42,7 @@ test.describe('Atmos Weather Platform E2E', () => {
     await page.getByLabel('Full name').fill('E2E Tester');
     await page.getByLabel('Email address').fill(uniqueEmail);
     await page.getByLabel(/Password/).fill('correct horse battery staple');
-    await page.locator('dialog form button[type="submit"]').click();
+    await page.locator('[role="dialog"] form button[type="submit"]').click();
 
     await expect(page.getByText('E2E Tester')).toBeVisible({ timeout: 15000 });
 

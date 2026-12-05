@@ -1,7 +1,18 @@
 'use client';
 
-import { Loader2, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { AlertCircle, CloudSun, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/providers/app-providers';
@@ -14,8 +25,6 @@ interface AuthDialogProps {
 
 export function AuthDialog({ open, initialMode = 'login', onClose }: AuthDialogProps) {
   const { login, register } = useAuth();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -30,46 +39,11 @@ export function AuthDialog({ open, initialMode = 'login', onClose }: AuthDialogP
     setFieldErrors({});
   }, [initialMode, open]);
 
-  // Open/close native <dialog> via showModal() so browser manages top-layer, focus trap, and Esc
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  // Mandatory light-dismiss fallback for browsers without native <dialog closedby="any">
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-
-    const isOutside = (e: PointerEvent) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-
-    let pressedOutside = false;
-    const onPointerDown = (e: PointerEvent) => {
-      pressedOutside = isOutside(e);
-    };
-    const onPointerUp = (e: PointerEvent) => {
-      if (pressedOutside && isOutside(e)) {
-        dialog.close();
-      }
-      pressedOutside = false;
-    };
-
-    dialog.addEventListener('pointerdown', onPointerDown);
-    dialog.addEventListener('pointerup', onPointerUp);
-    return () => {
-      dialog.removeEventListener('pointerdown', onPointerDown);
-      dialog.removeEventListener('pointerup', onPointerUp);
-    };
-  }, []);
+  const handleModeChange = (nextMode: 'login' | 'register') => {
+    setMode(nextMode);
+    setErrorMessage(null);
+    setFieldErrors({});
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -104,80 +78,59 @@ export function AuthDialog({ open, initialMode = 'login', onClose }: AuthDialogP
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      onClose={() => {
-        if (dialogRef.current) {
-          dialogRef.current.returnValue = '';
-        }
-        onClose();
-      }}
-      {...({ closedby: 'any' } as Record<string, string>)}
-      className="m-auto w-full max-w-md rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-    >
-      <div className="p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 id={titleId} className="text-xl font-semibold tracking-tight">
-              {mode === 'login' ? 'Sign in to Atmos' : 'Create your Atmos account'}
-            </h1>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Sync favorite locations, search history, units, and theme across devices.
-            </p>
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <div className="mb-1 flex items-center gap-2">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+              <CloudSun className="size-4" />
+            </span>
+            <span className="text-sm font-semibold tracking-tight">Atmos</span>
           </div>
-          <button
-            type="button"
-            onClick={() => dialogRef.current?.close()}
-            aria-label="Close dialog"
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+          <DialogTitle>
+            {mode === 'login' ? 'Sign in to Atmos' : 'Create your Atmos account'}
+          </DialogTitle>
+          <DialogDescription>
+            Sync favorite locations, search history, units, and theme across devices.
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="mt-4 grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-          <button
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+          <Button
             type="button"
-            onClick={() => {
-              setMode('login');
-              setErrorMessage(null);
-              setFieldErrors({});
-            }}
+            variant="ghost"
+            size="sm"
+            onClick={() => handleModeChange('login')}
             className={cn(
-              'rounded-lg py-1.5 text-xs font-medium transition-colors',
+              'h-8 text-xs',
               mode === 'login'
-                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                : 'text-slate-600 dark:text-slate-400',
+                ? 'bg-background text-foreground shadow-xs hover:bg-background'
+                : 'text-muted-foreground hover:text-foreground',
             )}
           >
             Sign in
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            onClick={() => {
-              setMode('register');
-              setErrorMessage(null);
-              setFieldErrors({});
-            }}
+            variant="ghost"
+            size="sm"
+            onClick={() => handleModeChange('register')}
             className={cn(
-              'rounded-lg py-1.5 text-xs font-medium transition-colors',
+              'h-8 text-xs',
               mode === 'register'
-                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                : 'text-slate-600 dark:text-slate-400',
+                ? 'bg-background text-foreground shadow-xs hover:bg-background'
+                : 'text-muted-foreground hover:text-foreground',
             )}
           >
             Create account
-          </button>
+          </Button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'register' && (
-            <div>
-              <label htmlFor="auth-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                Full name
-              </label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="auth-name">Full name</Label>
+              <Input
                 id="auth-name"
                 type="text"
                 required
@@ -185,74 +138,72 @@ export function AuthDialog({ open, initialMode = 'login', onClose }: AuthDialogP
                 maxLength={80}
                 autoFocus={mode === 'register'}
                 autoComplete="name"
+                placeholder="Jane Doe"
+                aria-invalid={Boolean(fieldErrors.name)}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950"
               />
               {fieldErrors.name && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{fieldErrors.name}</p>
+                <p className="text-xs text-destructive">{fieldErrors.name}</p>
               )}
             </div>
           )}
 
-          <div>
-            <label htmlFor="auth-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Email address
-            </label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="auth-email">Email address</Label>
+            <Input
               id="auth-email"
               type="email"
               required
               autoFocus={mode === 'login'}
               autoComplete="email"
+              placeholder="you@example.com"
+              aria-invalid={Boolean(fieldErrors.email)}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950"
             />
             {fieldErrors.email && (
-              <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{fieldErrors.email}</p>
+              <p className="text-xs text-destructive">{fieldErrors.email}</p>
             )}
           </div>
 
-          <div>
-            <label htmlFor="auth-password" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Password {mode === 'register' && <span className="font-normal text-slate-400">(min 12 chars)</span>}
-            </label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="auth-password">
+              Password
+              {mode === 'register' && (
+                <span className="font-normal text-muted-foreground">(min 12 chars)</span>
+              )}
+            </Label>
+            <Input
               id="auth-password"
               type="password"
               required
               minLength={mode === 'register' ? 12 : 1}
               maxLength={128}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              placeholder="••••••••••••"
+              aria-invalid={Boolean(fieldErrors.password)}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950"
             />
             {fieldErrors.password && (
-              <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{fieldErrors.password}</p>
+              <p className="text-xs text-destructive">{fieldErrors.password}</p>
             )}
           </div>
 
           {errorMessage && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
-            >
-              {errorMessage}
-            </div>
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertDescription className="text-xs">{errorMessage}</AlertDescription>
+            </Alert>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700 disabled:opacity-60"
-          >
-            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+          <Button type="submit" disabled={submitting} className="w-full">
+            {submitting && <Loader2 className="size-4 animate-spin" />}
             {mode === 'login' ? 'Sign in' : 'Create account'}
-          </button>
+          </Button>
         </form>
-      </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }
