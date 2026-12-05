@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/**', 'fix/**']
   pull_request:
     branches: [main]
 
@@ -17,6 +17,7 @@ jobs:
   quality-and-tests:
     name: Lint, Typecheck, Tests & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       postgres:
