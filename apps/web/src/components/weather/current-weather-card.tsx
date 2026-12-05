@@ -4,19 +4,21 @@ import {
   CloudRain,
   Compass,
   Droplets,
+  MapPin,
   Star,
   Sun,
   Sunrise,
   Sunset,
+  Thermometer,
   Wind,
 } from 'lucide-react';
 import type { Location, WeatherData } from '@atmos/shared';
-import {
-  cn,
-  degreesToCompass,
-  formatLocationClock,
-  getUvRisk,
-} from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn, degreesToCompass, formatLocationClock, getUvRisk } from '@/lib/utils';
 import { WeatherIcon } from './weather-icon';
 
 interface CurrentWeatherCardProps {
@@ -42,148 +44,194 @@ export function CurrentWeatherCard({
     hourly[0]?.precipitationProbability ?? today?.precipitationProbabilityMax ?? null;
   const uvRisk = getUvRisk(current.uvIndex);
 
+  const favoriteLabel = isFavorite
+    ? `Remove ${location.name} from favorites`
+    : isAuthenticated
+      ? `Save ${location.name} to favorites`
+      : 'Sign in to save favorites';
+
   return (
-    <section
-      aria-label="Current weather conditions"
-      className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-br from-sky-50 via-white to-indigo-50/70 p-6 shadow-sm dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-sky-950/40 sm:p-8"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-              {location.name}
-            </h1>
-            <button
-              type="button"
-              onClick={onToggleFavorite}
-              disabled={isFavoriteBusy}
-              aria-label={
-                isFavorite
-                  ? `Remove ${location.name} from favorites`
-                  : isAuthenticated
-                    ? `Save ${location.name} to favorites`
-                    : 'Sign in to save favorites'
-              }
-              title={
-                isFavorite
-                  ? 'Remove from favorites'
-                  : isAuthenticated
-                    ? 'Save to favorites'
-                    : 'Sign in to save favorites'
-              }
-              className={cn(
-                'inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500',
-                isFavorite
-                  ? 'border-amber-300 bg-amber-50 text-amber-500 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-400'
-                  : 'border-slate-200 bg-white/80 text-slate-400 hover:border-slate-300 hover:text-amber-500 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-400 dark:hover:text-amber-400',
-              )}
-            >
-              <Star className={cn('h-4 w-4', isFavorite && 'fill-current')} />
-            </button>
-          </div>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {[location.admin1, location.country].filter(Boolean).join(', ')} ·{' '}
-            <span>Updated {formatLocationClock(current.observedAt)}</span> ({weather.location.timezone})
-          </p>
-        </div>
+    <section aria-label="Current weather conditions">
+      <Card className="relative overflow-hidden py-0">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-br from-primary/12 via-primary/4 to-transparent dark:from-primary/18 dark:via-primary/6"
+        />
 
-        <div className="flex items-center gap-4">
-          <WeatherIcon
-            conditionKey={current.condition.key}
-            isDay={current.isDay}
-            className="h-14 w-14 sm:h-16 sm:w-16"
-          />
-          <div className="text-right">
-            <div className="text-4xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-5xl">
-              {Math.round(current.temperature)}
-              <span className="text-2xl font-medium text-slate-500 dark:text-slate-400">
-                {units.temperature}
-              </span>
+        <CardContent className="relative p-6 sm:p-8">
+          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+            {/* Location identity & metadata */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                  {location.name}
+                </h1>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant={isFavorite ? 'secondary' : 'outline'}
+                      size="icon-sm"
+                      onClick={onToggleFavorite}
+                      disabled={isFavoriteBusy}
+                      aria-label={favoriteLabel}
+                      className={cn(
+                        'rounded-full',
+                        isFavorite &&
+                          'border-amber-300/80 bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 dark:border-amber-500/40 dark:text-amber-400',
+                      )}
+                    >
+                      <Star className={cn('size-4', isFavorite && 'fill-current')} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {isFavorite
+                      ? 'Remove from favorites'
+                      : isAuthenticated
+                        ? 'Save to favorites'
+                        : 'Sign in to save favorites'}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="size-3.5 text-primary" />
+                  {[location.admin1, location.country].filter(Boolean).join(', ') || 'Coordinates'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  Updated {formatLocationClock(current.observedAt)}
+                </span>
+                <Badge variant="outline" className="font-mono text-[11px] font-normal">
+                  {weather.location.timezone}
+                </Badge>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Badge variant="secondary" className="gap-1 font-medium">
+                  <Thermometer className="size-3 text-primary" />
+                  Feels like{' '}
+                  <span className="tabular-nums">
+                    {Math.round(current.feelsLike)}
+                    {units.temperature}
+                  </span>
+                </Badge>
+                {today && (
+                  <Badge variant="outline" className="tabular-nums font-medium">
+                    H: {Math.round(today.temperatureMax)}° · L: {Math.round(today.temperatureMin)}°
+                  </Badge>
+                )}
+              </div>
             </div>
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-              {current.condition.label}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Feels like {Math.round(current.feelsLike)}
-              {units.temperature}
-              {today
-                ? ` · H: ${Math.round(today.temperatureMax)}° L: ${Math.round(today.temperatureMin)}°`
-                : ''}
-            </p>
+
+            {/* Hero temperature reading */}
+            <div className="flex items-center gap-5 rounded-xl border bg-background/80 px-5 py-4 shadow-xs backdrop-blur-xs">
+              <div className="flex size-16 items-center justify-center rounded-xl bg-primary/10">
+                <WeatherIcon
+                  conditionKey={current.condition.key}
+                  isDay={current.isDay}
+                  className="size-11"
+                />
+              </div>
+              <div>
+                <div className="flex items-baseline gap-1 text-5xl font-bold tracking-tight tabular-nums text-foreground">
+                  <span>{Math.round(current.temperature)}</span>
+                  <span className="text-2xl font-medium text-muted-foreground">
+                    {units.temperature}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-sm font-medium text-muted-foreground">
+                  {current.condition.label}
+                </p>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <div className="rounded-2xl border border-slate-200/70 bg-white/75 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <Droplets className="h-3.5 w-3.5 text-sky-500" />
-            Humidity
-          </dt>
-          <dd className="mt-1.5 text-lg font-semibold">{current.humidity}%</dd>
-        </div>
+          <Separator className="my-6" />
 
-        <div className="rounded-2xl border border-slate-200/70 bg-white/75 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <Wind className="h-3.5 w-3.5 text-teal-500" />
-            Wind & Gusts
-          </dt>
-          <dd className="mt-1.5 text-lg font-semibold">
-            {current.windSpeed} <span className="text-xs font-normal">{units.windSpeed}</span>
-          </dd>
-          <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-            <Compass className="h-3 w-3" />
-            {degreesToCompass(current.windDirection)} ({current.windDirection}°) · Gust{' '}
-            {current.windGust}
-          </p>
-        </div>
+          {/* Atmospheric metrics grid */}
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="rounded-lg border bg-muted/35 p-3.5 transition-colors hover:bg-muted/55">
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Droplets className="size-3.5 text-sky-500" />
+                Humidity
+              </dt>
+              <dd className="mt-2 text-xl font-semibold tracking-tight tabular-nums">
+                {current.humidity}%
+              </dd>
+              <p className="mt-0.5 text-xs text-muted-foreground">Relative</p>
+            </div>
 
-        <div className="rounded-2xl border border-slate-200/70 bg-white/75 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <CloudRain className="h-3.5 w-3.5 text-blue-500" />
-            Rain / Precip
-          </dt>
-          <dd className="mt-1.5 text-lg font-semibold">
-            {current.rain} <span className="text-xs font-normal">{units.precipitation}</span>
-          </dd>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Chance: {currentPrecipProb !== null ? `${currentPrecipProb}%` : '—'}
-          </p>
-        </div>
+            <div className="rounded-lg border bg-muted/35 p-3.5 transition-colors hover:bg-muted/55">
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Wind className="size-3.5 text-teal-500" />
+                Wind & Gusts
+              </dt>
+              <dd className="mt-2 text-xl font-semibold tracking-tight tabular-nums">
+                {current.windSpeed}{' '}
+                <span className="text-xs font-normal text-muted-foreground">{units.windSpeed}</span>
+              </dd>
+              <p className="mt-0.5 flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                <Compass className="size-3 shrink-0" />
+                {degreesToCompass(current.windDirection)} · Gust {current.windGust}
+              </p>
+            </div>
 
-        <div className="rounded-2xl border border-slate-200/70 bg-white/75 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <Sun className="h-3.5 w-3.5 text-amber-500" />
-            UV Index
-          </dt>
-          <dd className="mt-1.5 flex items-center gap-2 text-lg font-semibold">
-            <span>{current.uvIndex !== null ? current.uvIndex : '—'}</span>
-            <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', uvRisk.className)}>
-              {uvRisk.label}
-            </span>
-          </dd>
-        </div>
+            <div className="rounded-lg border bg-muted/35 p-3.5 transition-colors hover:bg-muted/55">
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <CloudRain className="size-3.5 text-blue-500" />
+                Rain / Precip
+              </dt>
+              <dd className="mt-2 text-xl font-semibold tracking-tight tabular-nums">
+                {current.rain}{' '}
+                <span className="text-xs font-normal text-muted-foreground">
+                  {units.precipitation}
+                </span>
+              </dd>
+              <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                Chance: {currentPrecipProb !== null ? `${currentPrecipProb}%` : '—'}
+              </p>
+            </div>
 
-        <div className="rounded-2xl border border-slate-200/70 bg-white/75 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <Sunrise className="h-3.5 w-3.5 text-orange-400" />
-            Sunrise
-          </dt>
-          <dd className="mt-1.5 text-lg font-semibold">
-            {today ? formatLocationClock(today.sunrise) : '—'}
-          </dd>
-        </div>
+            <div className="rounded-lg border bg-muted/35 p-3.5 transition-colors hover:bg-muted/55">
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Sun className="size-3.5 text-amber-500" />
+                UV Index
+              </dt>
+              <dd className="mt-2 flex items-center gap-2 text-xl font-semibold tracking-tight tabular-nums">
+                <span>{current.uvIndex !== null ? current.uvIndex : '—'}</span>
+                <Badge className={cn('border-transparent text-[11px]', uvRisk.className)}>
+                  {uvRisk.label}
+                </Badge>
+              </dd>
+              <p className="mt-0.5 text-xs text-muted-foreground">Solar exposure</p>
+            </div>
 
-        <div className="rounded-2xl border border-slate-200/70 bg-white/75 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <Sunset className="h-3.5 w-3.5 text-rose-400" />
-            Sunset
-          </dt>
-          <dd className="mt-1.5 text-lg font-semibold">
-            {today ? formatLocationClock(today.sunset) : '—'}
-          </dd>
-        </div>
-      </dl>
+            <div className="rounded-lg border bg-muted/35 p-3.5 transition-colors hover:bg-muted/55">
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Sunrise className="size-3.5 text-orange-400" />
+                Sunrise
+              </dt>
+              <dd className="mt-2 text-xl font-semibold tracking-tight tabular-nums">
+                {today ? formatLocationClock(today.sunrise) : '—'}
+              </dd>
+              <p className="mt-0.5 text-xs text-muted-foreground">Local time</p>
+            </div>
+
+            <div className="rounded-lg border bg-muted/35 p-3.5 transition-colors hover:bg-muted/55">
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Sunset className="size-3.5 text-rose-400" />
+                Sunset
+              </dt>
+              <dd className="mt-2 text-xl font-semibold tracking-tight tabular-nums">
+                {today ? formatLocationClock(today.sunset) : '—'}
+              </dd>
+              <p className="mt-0.5 text-xs text-muted-foreground">Local time</p>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
     </section>
   );
 }

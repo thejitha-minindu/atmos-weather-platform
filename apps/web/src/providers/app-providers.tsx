@@ -27,6 +27,7 @@ import {
   subscribeSlowRequests,
 } from '@/lib/api-client';
 import { clearAccessToken, setAccessToken } from '@/lib/auth-store';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -240,7 +241,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <NextThemesProvider attribute="class" defaultTheme="system" enableSystem>
       <QueryClientProvider client={queryClient}>
-        <AuthStateProvider>{children}</AuthStateProvider>
+        <TooltipProvider delayDuration={150}>
+          <AuthStateProvider>{children}</AuthStateProvider>
+        </TooltipProvider>
       </QueryClientProvider>
     </NextThemesProvider>
   );
