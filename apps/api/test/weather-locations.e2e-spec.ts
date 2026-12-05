@@ -105,6 +105,7 @@ const SAMPLE_WEATHER: WeatherData = {
 
 describe('Locations & Weather API (integration)', () => {
   let app: INestApplication;
+  let previousRateLimitEnabled: string | undefined;
   const mockStore = new Map<string, string>();
   const mockGeocodingProvider: jest.Mocked<GeocodingProvider> = {
     searchLocations: jest.fn(),
@@ -114,6 +115,9 @@ describe('Locations & Weather API (integration)', () => {
   };
 
   beforeAll(async () => {
+    previousRateLimitEnabled = process.env.RATE_LIMIT_ENABLED;
+    process.env.RATE_LIMIT_ENABLED = 'false';
+
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -128,11 +132,17 @@ describe('Locations & Weather API (integration)', () => {
     configureApp(app, config);
     await app.init();
 
-    // Stub Redis client in CacheService so this suite runs reliably with or without Docker
+    // Stub Redis client commands in CacheService so this suite runs reliably with or without Docker
+    // without leaving a live ioredis TCP handle open on teardown.
     const cache = app.get(CacheService);
     const redisClient = (
       cache as unknown as {
-        client: { get: jest.Mock; set: jest.Mock; ping: jest.Mock; quit: jest.Mock };
+        client: {
+          get: jest.Mock;
+          set: jest.Mock;
+          ping: jest.Mock;
+          eval: jest.Mock;
+        };
       }
     ).client;
     redisClient.get = jest.fn(async (k: string) => mockStore.get(k) ?? null);
@@ -141,7 +151,7 @@ describe('Locations & Weather API (integration)', () => {
       return 'OK';
     });
     redisClient.ping = jest.fn(async () => 'PONG');
-    redisClient.quit = jest.fn(async () => 'OK');
+    redisClient.eval = jest.fn(async () => [1, 60_000]);
   });
 
   beforeEach(() => {
@@ -152,6 +162,11 @@ describe('Locations & Weather API (integration)', () => {
 
   afterAll(async () => {
     await app.close();
+    if (previousRateLimitEnabled === undefined) {
+      delete process.env.RATE_LIMIT_ENABLED;
+    } else {
+      process.env.RATE_LIMIT_ENABLED = previousRateLimitEnabled;
+    }
   });
 
   it('GET /api/v1/locations/search validates query, caches canonical results, and slices limit', async () => {
